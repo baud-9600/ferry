@@ -1855,11 +1855,11 @@ private fun TrackActionsScreen(
                 DottedDivider()
             } else {
                 if (onPlayNext != null) {
-                    ActionRow(Icons.AutoMirrored.Filled.PlaylistPlay, "Play next", onClick = onPlayNext)
+                    ActionRow(Icons.AutoMirrored.Filled.PlaylistPlay, "Play next in queue", onClick = onPlayNext)
                     DottedDivider()
                 }
                 if (onAddToQueue != null) {
-                    ActionRow(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue", onClick = onAddToQueue)
+                    ActionRow(Icons.AutoMirrored.Filled.QueueMusic, "Play last in queue", onClick = onAddToQueue)
                     DottedDivider()
                 }
             }
