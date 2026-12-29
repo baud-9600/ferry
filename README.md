@@ -62,4 +62,4 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
