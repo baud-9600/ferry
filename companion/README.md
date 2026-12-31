@@ -131,6 +131,14 @@ Things to know:
 - Spotify shares only the first 100 tracks of a playlist this way.
 - A podcast that exists only inside Spotify cannot be followed.
 
+## Navidrome
+
+Set up a Navidrome or Subsonic server under **Settings → Navidrome → Set up…**. Songs,
+albums and playlists from it then join the results in **Add** by name; a song downloads
+once, and an album or playlist becomes a subscription whose tracks download straight
+from the server. Navidrome downloads keep the shared `Music/<Artist>/<Album>/` layout
+on the Kompakt so the Android apps can play and reuse the files offline.
+
 ## Settings
 
 | Setting | Default | What it does |
