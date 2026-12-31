@@ -381,6 +381,20 @@ impl Engine {
                     std::thread::sleep(AUTO_REFRESH);
                 }
             });
+            // A server set up in an earlier version has no library
+            // subscription yet; create it on start. Existing subscriptions
+            // are refreshed by the loop above.
+            if NavidromeConfig::from_settings(&engine.inner.settings()).is_some()
+                && engine
+                    .inner
+                    .store
+                    .feed_id_by_url("navidrome:library")
+                    .ok()
+                    .flatten()
+                    .is_none()
+            {
+                engine.sync_navidrome();
+            }
         }
         Ok((engine, receiver))
     }
@@ -581,6 +595,25 @@ impl Engine {
         if self.inner.is_connected() {
             self.sync_device();
         }
+    }
+
+    /// Fetch the whole Navidrome library into its subscription and refresh it.
+    pub fn sync_navidrome(&self) {
+        self.spawn(|inner| match inner.sync_navidrome() {
+            Ok((feed_id, count)) => {
+                inner.emit(Event::FeedsChanged);
+                inner.emit(Event::EpisodesChanged);
+                inner.emit(Event::Subscribed(feed_id));
+                inner.notice(
+                    NoticeKind::Success,
+                    format!("Navidrome: {count} songs synced."),
+                );
+            }
+            Err(err) => inner.notice(
+                NoticeKind::Error,
+                format!("Navidrome sync failed: {}", message(&err)),
+            ),
+        });
     }
 
     /// Re-check what is on the phone right now, if it is connected.
@@ -935,6 +968,12 @@ impl Engine {
         if before.skip_shorts != settings.skip_shorts {
             self.spawn(|inner| inner.refresh_feeds(None, true));
         }
+        let server_changed = before.navidrome_url != settings.navidrome_url
+            || before.navidrome_user != settings.navidrome_user
+            || before.navidrome_password != settings.navidrome_password;
+        if server_changed && NavidromeConfig::from_settings(&settings).is_some() {
+            self.sync_navidrome();
+        }
         if !before.auto_send && settings.auto_send {
             inner.auto_send();
         }
@@ -1194,9 +1233,9 @@ impl Inner {
                 NavidromeLink::Song { .. } => {
                     media(link.link(), "Navidrome".to_string(), true)
                 }
-                NavidromeLink::Album(_) | NavidromeLink::Playlist(_) => Ok(Looked::Listing(
-                    Box::new(self.navidrome_listing(&link)?),
-                )),
+                NavidromeLink::Album(_) | NavidromeLink::Playlist(_) | NavidromeLink::Library => {
+                    Ok(Looked::Listing(Box::new(self.navidrome_listing(&link)?)))
+                }
             },
             Found::Spotify(link) => match link.kind {
                 SpotifyKind::Track => media(link.url(), "Spotify".to_string(), false),
@@ -1465,6 +1504,27 @@ impl Inner {
             note,
             approximate_dates: false,
         }))
+    }
+
+    fn sync_navidrome(&self) -> Result<(FeedId, usize)> {
+        let link = NavidromeLink::Library;
+        let listing = self.navidrome_listing(&link)?;
+        let count = listing.episodes.len();
+        let feed_id = match self.store.feed_id_by_url(&listing.url)? {
+            Some(id) => {
+                self.store.update_feed_meta(id, &listing.meta)?;
+                self.store.upsert_episodes(id, &listing.episodes, true)?;
+                self.store.set_feed_refreshed(id, None, None)?;
+                id
+            }
+            None => {
+                let id = self.store.insert_feed(&listing.url, &listing.meta)?;
+                self.store.upsert_episodes(id, &listing.episodes, false)?;
+                self.store.set_feed_refreshed(id, None, None)?;
+                id
+            }
+        };
+        Ok((feed_id, count))
     }
 
     fn navidrome_listing(&self, link: &NavidromeLink) -> Result<Listing> {
@@ -2215,13 +2275,26 @@ impl Inner {
                     .or_else(|| episode.artist.clone())
                     .or(info.artist.clone())
                     .unwrap_or_default();
-                let album = info.album.clone().or_else(|| {
-                    (from_spotify && feed.url.contains("/album/")).then(|| feed.title.clone())
-                }).or_else(|| {
-                    (feed.kind == FeedKind::Navidrome)
-                        .then(|| existing.album.clone())
-                        .flatten()
-                });
+                let album = info
+                    .album
+                    .clone()
+                    .or_else(|| {
+                        (from_spotify && feed.url.contains("/album/")).then(|| feed.title.clone())
+                    })
+                    .or_else(|| {
+                        (feed.kind == FeedKind::Navidrome)
+                            .then(|| {
+                                existing
+                                    .album
+                                    .clone()
+                                    .filter(|album| !album.trim().is_empty())
+                                    .or_else(|| {
+                                        (!episode.description.trim().is_empty())
+                                            .then(|| episode.description.clone())
+                                    })
+                            })
+                            .flatten()
+                    });
                 self.store
                     .set_details(id, Some(&title), None, duration, None)?;
                 if !artist.is_empty() {
@@ -2257,7 +2330,7 @@ impl Inner {
                     let album_name = album
                         .clone()
                         .filter(|name| !name.trim().is_empty())
-                        .unwrap_or_else(|| feed.title.clone());
+                        .unwrap_or_else(|| "Unknown Album".to_string());
                     let album_dir = naming::sanitize(&album_name, 80);
                     format!("{artist_dir}/{album_dir}")
                 } else {

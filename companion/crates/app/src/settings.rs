@@ -226,8 +226,9 @@ impl Ferry {
                     )
                     .child(section("Navidrome", cx).child(row(
                         "Music server",
-                        "Songs, albums and playlists from Navidrome or another Subsonic server \
-                         join the results in Add, and download straight from the server.",
+                        "Syncs the Navidrome/Subsonic library into its own subscription; albums \
+                         and playlists also join the results in Add. Downloads come straight \
+                         from the server.",
                         {
                             let configured = !settings.navidrome_url.trim().is_empty();
                             let label = if configured {
@@ -250,6 +251,14 @@ impl Ferry {
                                         .text_color(theme.muted_foreground)
                                         .child(label),
                                 )
+                                .children(configured.then(|| {
+                                    Button::new("navidrome-sync")
+                                        .small()
+                                        .label("Sync now")
+                                        .on_click(cx.listener(|this, _, _, _| {
+                                            this.engine.sync_navidrome()
+                                        }))
+                                }))
                                 .child(
                                     Button::new("navidrome-setup")
                                         .small()

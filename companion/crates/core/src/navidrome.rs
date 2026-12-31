@@ -60,12 +60,17 @@ pub enum NavidromeLink {
     },
     Album(String),
     Playlist(String),
+    /// The whole server library, kept as one subscription on the desktop.
+    Library,
 }
 
 impl NavidromeLink {
     pub fn parse(link: &str) -> Option<Self> {
         let rest = link.strip_prefix(LINK_PREFIX)?;
         let (kind, query) = rest.split_once('?').unwrap_or((rest, ""));
+        if kind == "library" && query.is_empty() {
+            return Some(NavidromeLink::Library);
+        }
         let mut id = None;
         let mut suffix = None;
         for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
@@ -102,6 +107,7 @@ impl NavidromeLink {
                 query.append_pair("id", id);
                 format!("{LINK_PREFIX}playlist?{}", query.finish())
             }
+            NavidromeLink::Library => format!("{LINK_PREFIX}library"),
         }
     }
 
@@ -221,6 +227,7 @@ impl<'a> Client<'a> {
                     episodes,
                 })
             }
+            NavidromeLink::Library => self.library(),
             NavidromeLink::Playlist(id) => {
                 let body = self.call("getPlaylist", &[("id", id)])?;
                 let playlist = body
@@ -239,6 +246,103 @@ impl<'a> Client<'a> {
                 })
             }
         }
+    }
+
+    /// Every song on the server, for the single library subscription. Uses
+    /// Subsonic's empty search in pages of 500; servers that do not answer
+    /// that are read album by album.
+    pub fn library(&self) -> Result<Collection> {
+        let songs = self
+            .library_from_search()
+            .filter(|songs| !songs.is_empty())
+            .or_else(|| self.library_from_albums().ok())
+            .unwrap_or_default();
+        let host = Url::parse(&self.config.normalised_base_url())
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string))
+            .unwrap_or_else(|| self.config.base_url.clone());
+        Ok(Collection {
+            title: format!("Navidrome · {host}"),
+            description: format!("{} songs from Navidrome", songs.len()),
+            episodes: songs
+                .into_iter()
+                .enumerate()
+                .map(|(index, song)| song_episode(song, Some(index as u32)))
+                .collect(),
+        })
+    }
+
+    fn library_from_search(&self) -> Option<Vec<SongInfo>> {
+        let mut seen = std::collections::HashSet::new();
+        let mut songs_out = Vec::new();
+        let mut offset = 0usize;
+        loop {
+            let body = self
+                .call(
+                    "search3",
+                    &[
+                        ("query", ""),
+                        ("artistCount", "0"),
+                        ("albumCount", "0"),
+                        ("songCount", "500"),
+                        ("songOffset", &offset.to_string()),
+                    ],
+                )
+                .ok()?;
+            let songs = json_array(body.pointer("/searchResult3/song"));
+            let count = songs.len();
+            for song in songs {
+                if let Some(info) = song_from_json(song)
+                    && seen.insert(info.id.clone())
+                {
+                    songs_out.push(info);
+                }
+            }
+            if count < 500 || offset >= 100_000 {
+                break;
+            }
+            offset += count;
+        }
+        Some(songs_out)
+    }
+
+    fn library_from_albums(&self) -> Result<Vec<SongInfo>> {
+        let mut albums = Vec::new();
+        let mut offset = 0usize;
+        loop {
+            let body = self.call(
+                "getAlbumList2",
+                &[
+                    ("type", "alphabeticalByName"),
+                    ("size", "500"),
+                    ("offset", &offset.to_string()),
+                ],
+            )?;
+            let page = json_array(body.pointer("/albumList2/album"));
+            let count = page.len();
+            for album in page {
+                if let Some(id) = text(album, "id") {
+                    albums.push(id);
+                }
+            }
+            if count < 500 || offset >= 100_000 {
+                break;
+            }
+            offset += count;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut songs_out = Vec::new();
+        for album_id in albums {
+            let body = self.call("getAlbum", &[("id", &album_id)])?;
+            for song in json_array(body.pointer("/album/song")) {
+                if let Some(info) = song_from_json(song)
+                    && seen.insert(info.id.clone())
+                {
+                    songs_out.push(info);
+                }
+            }
+        }
+        Ok(songs_out)
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
@@ -348,6 +452,7 @@ fn song_episode(song: SongInfo, position: Option<u32>) -> NewEpisode {
     NewEpisode {
         guid,
         title: song.title,
+        description: song.album.unwrap_or_default(),
         duration_secs: song.duration_secs,
         media_url: Some(link),
         artist: Some(song.artist),
@@ -514,6 +619,11 @@ mod tests {
         let playlist = NavidromeLink::Playlist("p1".into());
         assert_eq!(NavidromeLink::parse(&playlist.link()), Some(playlist.clone()));
         assert!(playlist.is_collection());
+        assert_eq!(
+            NavidromeLink::parse("navidrome:library"),
+            Some(NavidromeLink::Library)
+        );
+        assert!(NavidromeLink::Library.is_collection());
         assert_eq!(NavidromeLink::parse("navidrome:song"), None);
         assert_eq!(NavidromeLink::parse("https://example.com"), None);
         assert_eq!(

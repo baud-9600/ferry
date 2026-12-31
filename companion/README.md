@@ -133,11 +133,13 @@ Things to know:
 
 ## Navidrome
 
-Set up a Navidrome or Subsonic server under **Settings → Navidrome → Set up…**. Songs,
-albums and playlists from it then join the results in **Add** by name; a song downloads
-once, and an album or playlist becomes a subscription whose tracks download straight
-from the server. Navidrome downloads keep the shared `Music/<Artist>/<Album>/` layout
-on the Kompakt so the Android apps can play and reuse the files offline.
+Set up a Navidrome or Subsonic server under **Settings → Navidrome → Set up…**.
+Saving it syncs the whole server library into a **Navidrome** subscription in the
+sidebar; **Sync now** in Settings or **Ctrl+R** refreshes it. Albums, playlists and
+songs from the server also join the results in **Add** by name. A song downloads once,
+and an album or playlist can be subscribed as well. Navidrome downloads keep the shared
+`Music/<Artist>/<Album>/` layout on the Kompakt so the Android apps can play and reuse
+the files offline.
 
 ## Settings
 

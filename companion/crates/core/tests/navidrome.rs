@@ -36,8 +36,9 @@ fn serve() -> String {
             let body: String = match method {
                 "/rest/ping" => r#"{"subsonic-response":{"status":"ok"}}"#.into(),
                 "/rest/search3" => format!(
-                    r#"{{"subsonic-response":{{"status":"ok","searchResult3":{{"album":[{{"id":"a1","name":"Lamplight","artist":"The Lanterns","songCount":2}}],"song":[{}]}}}}}}"#,
-                    song("s1", "Lamplight", "Lamplight", "a1")
+                    r#"{{"subsonic-response":{{"status":"ok","searchResult3":{{"album":[{{"id":"a1","name":"Lamplight","artist":"The Lanterns","songCount":2}}],"song":[{},{}]}}}}}}"#,
+                    song("s1", "Lamplight", "Lamplight", "a1"),
+                    song("s2", "Harbor", "Lamplight", "a1")
                 ),
                 "/rest/getPlaylists" => r#"{"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"p1","name":"Road Trip","songCount":1}]}}}"#.into(),
                 "/rest/getPlaylist" => format!(
@@ -87,6 +88,22 @@ fn navidrome_album_and_song_download_through_the_engine() {
     settings.navidrome_user = "ferry".into();
     settings.navidrome_password = "secret".into();
     engine.update_settings(settings.clone());
+    // Saving the settings starts a library sync in the background.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let library_feed = loop {
+        if let Some(feed) = engine
+            .feeds()
+            .into_iter()
+            .find(|f| f.url == "navidrome:library")
+        {
+            break feed;
+        }
+        assert!(Instant::now() < deadline, "timed out syncing Navidrome library");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(engine.episodes_for_feed(library_feed.id).len(), 2);
+    assert_eq!(library_feed.kind, ferry_core::FeedKind::Navidrome);
+    assert!(library_feed.title.contains("Navidrome"));
 
     // Search returns albums, songs and playlists from the server.
     let http = ferry_core::http::Http::new();
