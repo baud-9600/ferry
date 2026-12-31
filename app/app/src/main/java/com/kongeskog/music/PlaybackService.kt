@@ -156,6 +156,7 @@ class PlaybackService : Service() {
     private lateinit var audioManager: AudioManager
     private lateinit var mediaSession: MediaSessionCompat
     private var mediaPlayer: MediaPlayer? = null
+    private var streamSource: RadioStreamSource? = null
     private var focusRequest: AudioFocusRequest? = null
     private val handler = Handler(Looper.getMainLooper())
     private var noisyRegistered = false
@@ -542,7 +543,12 @@ class PlaybackService : Service() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(track.streamUrl ?: track.path)
+                if (track.streamUrl != null) {
+                    streamSource = RadioStreamSource(track.streamUrl)
+                    setDataSource(streamSource)
+                } else {
+                    setDataSource(track.path)
+                }
                 setOnCompletionListener { onTrackCompleted() }
             }
             mediaPlayer = mp
@@ -747,6 +753,8 @@ class PlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        streamSource?.close()
+        streamSource = null
         mediaPlayer?.let { mp ->
             try {
                 if (mp.isPlaying) mp.stop()
