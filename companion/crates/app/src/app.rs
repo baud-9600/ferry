@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 use crate::add::{AddDialog, DownloadQueued};
 use crate::dialogs::confirm;
+use crate::i18n;
 use crate::theme;
 
 actions!(
@@ -99,9 +100,9 @@ impl MediaKindFilter {
 
     pub fn label(self) -> &'static str {
         match self {
-            MediaKindFilter::All => "All",
+            MediaKindFilter::All => i18n::t("All", "Alle"),
             MediaKindFilter::Podcasts => "Podcasts",
-            MediaKindFilter::Music => "Music",
+            MediaKindFilter::Music => i18n::t("Music", "Musik"),
         }
     }
 }
@@ -176,14 +177,18 @@ impl Ferry {
     ) -> Self {
         let add = cx.new(|cx| AddDialog::new(engine.clone(), window, cx));
         let navidrome_search = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Search artists, albums or tracks")
+            InputState::new(window, cx).placeholder(i18n::t(
+                "Search artists, albums or tracks",
+                "Künstler, Alben oder Titel suchen",
+            ))
         });
         let nav_search_sub = cx.subscribe_in(
             &navidrome_search,
             window,
             |this: &mut Self, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.navidrome_query = this.navidrome_search.read(cx).value().trim().to_string();
+                    this.navidrome_query =
+                        this.navidrome_search.read(cx).value().trim().to_string();
                     cx.notify();
                 }
             },
@@ -329,6 +334,7 @@ impl Ferry {
                     NoticeKind::Success => NotificationType::Success,
                     NoticeKind::Error => NotificationType::Error,
                 };
+                let message = i18n::notice(message);
                 window.push_notification(Notification::new().message(message).with_type(kind), cx);
             }
         }
@@ -517,15 +523,25 @@ impl Ferry {
     }
 
     pub(crate) fn choose_library_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.pick_folder("Use this folder", window, cx, |this, folder, window, cx| {
-            this.update_settings(window, cx, |settings| settings.library_dir = folder);
-        });
+        self.pick_folder(
+            i18n::t("Use this folder", "Diesen Ordner verwenden"),
+            window,
+            cx,
+            |this, folder, window, cx| {
+                this.update_settings(window, cx, |settings| settings.library_dir = folder);
+            },
+        );
     }
 
     pub(crate) fn copy_to_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.pick_folder("Copy here", window, cx, |this, folder, _, _| {
-            this.engine.export_to_folder(None, folder);
-        });
+        self.pick_folder(
+            i18n::t("Copy here", "Hierher kopieren"),
+            window,
+            cx,
+            |this, folder, _, _| {
+                this.engine.export_to_folder(None, folder);
+            },
+        );
     }
 
     /// Open the folder where audio is kept on this computer: the library
@@ -546,18 +562,24 @@ impl Ferry {
             return;
         };
         let note = if feed.downloaded_count > 0 {
-            "Episodes that are already on the Kompakt stay there, and stay listed."
+            i18n::t(
+                "Episodes that are already on the Kompakt stay there, and stay listed.",
+                "Folgen, die bereits auf dem Kompakt sind, bleiben dort und bleiben aufgeführt.",
+            )
         } else {
-            "You can subscribe again at any time."
+            i18n::t(
+                "You can subscribe again at any time.",
+                "Du kannst jederzeit wieder abonnieren.",
+            )
         };
         let engine = self.engine.clone();
         confirm(
             window,
             cx,
-            "Unsubscribe?",
+            i18n::t("Unsubscribe?", "Abo beenden?"),
             feed.title.clone(),
             note,
-            "Unsubscribe",
+            i18n::t("Unsubscribe", "Abo beenden"),
             move |_, _| engine.remove_feed(id),
         );
     }

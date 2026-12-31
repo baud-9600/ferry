@@ -6,6 +6,7 @@ mod app;
 mod content;
 mod dialogs;
 mod format;
+mod i18n;
 mod logging;
 mod row;
 mod settings;

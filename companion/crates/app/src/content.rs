@@ -15,6 +15,7 @@ use gpui_kit::*;
 
 use crate::app::{Ferry, MediaKindFilter, PlaybackFilter, Selection};
 use crate::format;
+use crate::i18n;
 use crate::sidebar::cover;
 
 impl Ferry {
@@ -41,19 +42,30 @@ impl Ferry {
             Selection::Latest if self.feeds.is_empty() => self.welcome(cx).into_any_element(),
             Selection::Latest => v_flex()
                 .size_full()
-                .child(self.plain_header(
-                    "Latest",
-                    "The newest episodes from the shows you follow.".to_string(),
-                    Vec::new(),
-                    cx,
-                ))
+                .child(
+                    self.plain_header(
+                        i18n::t("Latest", "Neueste"),
+                        i18n::t(
+                            "The newest episodes from the shows you follow.",
+                            "Die neuesten Folgen der Sendungen, denen du folgst.",
+                        )
+                        .to_string(),
+                        Vec::new(),
+                        cx,
+                    ),
+                )
                 .child(self.episode_list(cx))
                 .into_any_element(),
             Selection::Phone => {
                 let all_taken = self.engine.taken();
                 let actions = self.phone_actions(&all_taken, cx);
-                let title: SharedString =
-                    format!("On {}", format::device_name(&self.device)).into();
+                let phone_name = format::device_name(&self.device);
+                let title: SharedString = if i18n::is_de() {
+                    format!("Auf {phone_name}")
+                } else {
+                    format!("On {phone_name}")
+                }
+                .into();
                 let summary = self.phone_summary(&all_taken);
                 let filters = self.phone_filter_bar(&all_taken, cx);
                 v_flex()
@@ -68,11 +80,33 @@ impl Ferry {
                     let actions = self.playlist_actions(&pl, cx);
                     let phone = format::device_name(&self.device);
                     let summary = if pl.track_count == 0 {
-                        "Empty playlist. Use the + button on any track to add it here.".to_string()
+                        i18n::t(
+                            "Empty playlist. Use the + button on any track to add it here.",
+                            "Leere Playlist. Mit der +-Schaltfläche bei einem Titel hinzufügen.",
+                        )
+                        .to_string()
+                    } else if i18n::is_de() {
+                        format!(
+                            "{}  ·  {} auf {phone}",
+                            format::count(
+                                pl.track_count as usize,
+                                "track",
+                                "tracks",
+                                "Titel",
+                                "Titel",
+                            ),
+                            pl.on_device_count
+                        )
                     } else {
                         format!(
                             "{}  ·  {} on {phone}",
-                            format::count(pl.track_count as usize, "track", "tracks"),
+                            format::count(
+                                pl.track_count as usize,
+                                "track",
+                                "tracks",
+                                "Titel",
+                                "Titel",
+                            ),
                             pl.on_device_count
                         )
                     };
@@ -114,10 +148,16 @@ impl Ferry {
             MediaKindFilter::Music,
         ];
         let status_options = [
-            (PlaybackFilter::Listened, "Listened"),
-            (PlaybackFilter::InProgress, "In progress"),
-            (PlaybackFilter::Unlistened, "Unlistened"),
-            (PlaybackFilter::Failed, "Failed"),
+            (PlaybackFilter::Listened, i18n::t("Listened", "Gehört")),
+            (
+                PlaybackFilter::InProgress,
+                i18n::t("In progress", "Angefangen"),
+            ),
+            (
+                PlaybackFilter::Unlistened,
+                i18n::t("Unlistened", "Ungehört"),
+            ),
+            (PlaybackFilter::Failed, i18n::t("Failed", "Fehlgeschlagen")),
         ];
 
         let mut bar = h_flex()
@@ -185,29 +225,70 @@ impl Ferry {
             .filter(|e| e.state == EpisodeState::Failed)
             .count();
         if on_phone + waiting + coming + failed == 0 {
-            return "Nothing yet. Whatever you pick goes straight to the phone.".to_string();
+            return i18n::t(
+                "Nothing yet. Whatever you pick goes straight to the phone.",
+                "Noch nichts vorhanden. Was du auswählst, geht direkt auf das Telefon.",
+            )
+            .to_string();
         }
+        let de = i18n::is_de();
         let mut parts = Vec::new();
         if on_phone > 0 || waiting + coming > 0 {
-            parts.push(format::count(on_phone, "item", "items"));
+            parts.push(format::count(
+                on_phone,
+                "item",
+                "items",
+                "Eintrag",
+                "Einträge",
+            ));
         }
         if listened > 0 {
-            parts.push(format!("{listened} listened"));
+            parts.push(if de {
+                format!("{listened} gehört")
+            } else {
+                format!("{listened} listened")
+            });
         }
         if in_progress > 0 {
-            parts.push(format!("{in_progress} in progress"));
+            parts.push(if de {
+                format!("{in_progress} angefangen")
+            } else {
+                format!("{in_progress} in progress")
+            });
         }
         if coming > 0 {
-            parts.push(format!("{coming} downloading"));
+            parts.push(if de {
+                format!("{coming} im Download")
+            } else {
+                format!("{coming} downloading")
+            });
         }
         if waiting > 0 {
-            parts.push(format!("{waiting} waiting to be sent"));
+            parts.push(if de {
+                if waiting == 1 {
+                    "1 wartet auf Versand".to_string()
+                } else {
+                    format!("{waiting} warten auf Versand")
+                }
+            } else {
+                format!("{waiting} waiting to be sent")
+            });
         }
         if failed > 0 {
-            parts.push(format!("{failed} failed"));
+            parts.push(if de {
+                format!("{failed} fehlgeschlagen")
+            } else {
+                format!("{failed} failed")
+            });
         }
         if !self.phone_connected() && on_phone > 0 {
-            parts.push("as of the last time it was connected".to_string());
+            parts.push(
+                i18n::t(
+                    "as of the last time it was connected",
+                    "Stand beim letzten Verbinden",
+                )
+                .to_string(),
+            );
         }
         parts.join("  ·  ")
     }
@@ -231,9 +312,15 @@ impl Ferry {
         let phone = format::device_name(&self.device);
         let engine = self.engine.clone();
         let timing = if self.phone_connected() {
-            "They are deleted from the phone now."
+            i18n::t(
+                "They are deleted from the phone now.",
+                "Sie werden jetzt vom Telefon gelöscht.",
+            )
         } else {
-            "The phone isn't connected, so they are deleted the next time it is."
+            i18n::t(
+                "The phone isn't connected, so they are deleted the next time it is.",
+                "Das Telefon ist nicht verbunden, sie werden beim nächsten Mal gelöscht.",
+            )
         };
         let note = match scope_note {
             Some(scope) => format!("{scope} {timing}"),
@@ -244,23 +331,37 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::Trash))
-                .label(format!("Remove listened ({count})"))
-                .tooltip(format!(
-                    "Delete listened items in this view from the {phone}"
-                ))
+                .label(if i18n::is_de() {
+                    format!("Gehörte entfernen ({count})")
+                } else {
+                    format!("Remove listened ({count})")
+                })
+                .tooltip(if i18n::is_de() {
+                    format!("Gehörte Einträge in dieser Ansicht von {phone} löschen")
+                } else {
+                    format!("Delete listened items in this view from the {phone}")
+                })
                 .on_click(cx.listener(move |_, _, window, cx| {
                     let engine = engine.clone();
                     let ids = ids.clone();
                     crate::dialogs::confirm(
                         window,
                         cx,
-                        "Remove listened?",
-                        format!(
-                            "{} listened will be removed from your {phone}.",
-                            format::count(count, "item", "items")
-                        ),
+                        i18n::t("Remove listened?", "Gehörte entfernen?"),
+                        if i18n::is_de() {
+                            if count == 1 {
+                                format!("1 gehörter Eintrag wird von {phone} entfernt.")
+                            } else {
+                                format!("{count} gehörte Einträge werden von {phone} entfernt.")
+                            }
+                        } else {
+                            format!(
+                                "{} listened will be removed from your {phone}.",
+                                format::count(count, "item", "items", "Eintrag", "Einträge",)
+                            )
+                        },
                         note.clone(),
-                        "Remove",
+                        i18n::t("Remove", "Entfernen"),
                         move |_, _| engine.remove_from_device_many(ids.clone()),
                     );
                 }))
@@ -282,8 +383,12 @@ impl Ferry {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::RefreshCw))
-                    .label("Refresh")
-                    .tooltip(format!("Re-check what is on the {phone}"))
+                    .label(i18n::t("Refresh", "Aktualisieren"))
+                    .tooltip(if i18n::is_de() {
+                        format!("Erneut prüfen, was auf {phone} ist")
+                    } else {
+                        format!("Re-check what is on the {phone}")
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.engine.sync_device();
                         cx.notify();
@@ -293,10 +398,11 @@ impl Ferry {
         }
         let scope_note = match self.phone_kind {
             MediaKindFilter::All => None,
-            kind => Some(format!(
-                "Only listened items in {} are affected.",
-                kind.label()
-            )),
+            kind => Some(if i18n::is_de() {
+                format!("Nur gehörte Einträge in {} sind betroffen.", kind.label())
+            } else {
+                format!("Only listened items in {} are affected.", kind.label())
+            }),
         };
         if let Some(btn) =
             self.remove_listened_button("remove-listened-phone", &self.episodes, scope_note, cx)
@@ -309,8 +415,11 @@ impl Ferry {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::Trash))
-                    .label("Clear failed")
-                    .tooltip("Delete all failed downloads from this list")
+                    .label(i18n::t("Clear failed", "Fehlgeschlagene entfernen"))
+                    .tooltip(i18n::t(
+                        "Delete all failed downloads from this list",
+                        "Alle fehlgeschlagenen Downloads aus dieser Liste löschen",
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.engine.clear_failed();
                         cx.notify();
@@ -325,8 +434,11 @@ impl Ferry {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::Copy))
-                    .label("Copy to folder…")
-                    .tooltip("Copy what is waiting to an SD card or any folder instead")
+                    .label(i18n::t("Copy to folder…", "In Ordner kopieren…"))
+                    .tooltip(i18n::t(
+                        "Copy what is waiting to an SD card or any folder instead",
+                        "Wartende stattdessen auf eine SD-Karte oder in einen Ordner kopieren",
+                    ))
                     .on_click(cx.listener(|this, _, window, cx| this.copy_to_folder(window, cx)))
                     .into_any_element(),
             );
@@ -337,7 +449,7 @@ impl Ferry {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::FolderOpen))
-                    .label("Open folder")
+                    .label(i18n::t("Open folder", "Ordner öffnen"))
                     .on_click(cx.listener(|this, _, _, cx| this.open_library_folder(cx)))
                     .into_any_element(),
             );
@@ -357,7 +469,11 @@ impl Ferry {
                     .primary()
                     .small()
                     .icon(Icon::new(IconName::ArrowDownToLine))
-                    .label(format!("Put {missing} on {phone}"))
+                    .label(if i18n::is_de() {
+                        format!("{missing} auf {phone} übertragen")
+                    } else {
+                        format!("Put {missing} on {phone}")
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.engine.download_playlist(pid);
                         cx.notify();
@@ -368,10 +484,11 @@ impl Ferry {
         if let Some(btn) = self.remove_listened_button(
             "remove-listened-playlist",
             &self.episodes,
-            Some(format!(
-                "Only listened items in \"{}\" are affected.",
-                pl.name
-            )),
+            Some(if i18n::is_de() {
+                format!("Nur gehörte Einträge in „{}“ sind betroffen.", pl.name)
+            } else {
+                format!("Only listened items in \"{}\" are affected.", pl.name)
+            }),
             cx,
         ) {
             actions.push(btn);
@@ -381,16 +498,16 @@ impl Ferry {
             Button::new("playlist-rename")
                 .ghost()
                 .small()
-                .label("Rename")
+                .label(i18n::t("Rename", "Umbenennen"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let engine = this.engine.clone();
                     crate::dialogs::prompt_text(
                         window,
                         cx,
-                        "Rename playlist",
-                        "Playlist name",
+                        i18n::t("Rename playlist", "Playlist umbenennen"),
+                        i18n::t("Playlist name", "Name der Playlist"),
                         &rename_name,
-                        "Save",
+                        i18n::t("Save", "Speichern"),
                         move |new_name, _, _| {
                             engine.rename_playlist(pid, new_name);
                         },
@@ -403,16 +520,19 @@ impl Ferry {
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::Trash))
-                .label("Delete")
+                .label(i18n::t("Delete", "Löschen"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let engine = this.engine.clone();
                     crate::dialogs::confirm(
                         window,
                         cx,
-                        "Delete playlist?",
+                        i18n::t("Delete playlist?", "Playlist löschen?"),
                         name.clone(),
-                        "The playlist is removed, but the audio files stay on your phone.",
-                        "Delete",
+                        i18n::t(
+                            "The playlist is removed, but the audio files stay on your phone.",
+                            "Die Playlist wird entfernt, die Audiodateien bleiben auf dem Telefon.",
+                        ),
+                        i18n::t("Delete", "Löschen"),
                         move |_, _| {
                             engine.delete_playlist(pid);
                         },
@@ -473,7 +593,13 @@ impl Ferry {
             Button::new("take-all")
                 .small()
                 .icon(Icon::new(IconName::ArrowDownToLine))
-                .label(if takeable == feed.episode_count as usize {
+                .label(if i18n::is_de() {
+                    if takeable == feed.episode_count as usize {
+                        format!("Alle {takeable} auf {phone} übertragen")
+                    } else {
+                        format!("Die übrigen {takeable} auf {phone} übertragen")
+                    }
+                } else if takeable == feed.episode_count as usize {
                     format!("Put all {takeable} on the {phone}")
                 } else {
                     format!("Put the other {takeable} on the {phone}")
@@ -484,7 +610,11 @@ impl Ferry {
             Button::new("take-latest")
                 .small()
                 .icon(Icon::new(IconName::ArrowDownToLine))
-                .label(format!("Put the latest 3 on the {phone}"))
+                .label(if i18n::is_de() {
+                    format!("Die neuesten 3 auf {phone} übertragen")
+                } else {
+                    format!("Put the latest 3 on the {phone}")
+                })
                 .disabled(takeable == 0)
                 .on_click(cx.listener(|this, _, _, cx| this.take(Some(3), cx)))
         };
@@ -538,11 +668,11 @@ impl Ferry {
                                         .text_xs()
                                         .text_color(theme.warning)
                                         .child(Icon::new(IconName::CircleAlert).size_3p5())
-                                        .child(
-                                            div()
-                                                .truncate()
-                                                .child(format!("Couldn't refresh: {error}")),
-                                        ),
+                                        .child(div().truncate().child(if i18n::is_de() {
+                                            format!("Aktualisieren fehlgeschlagen: {error}")
+                                        } else {
+                                            format!("Couldn't refresh: {error}")
+                                        })),
                                 )
                             }),
                     ),
@@ -554,10 +684,11 @@ impl Ferry {
                     .children(self.remove_listened_button(
                         "remove-listened-feed",
                         &self.episodes,
-                        Some(format!(
-                            "Only listened items in \"{}\" are affected.",
-                            feed.title
-                        )),
+                        Some(if i18n::is_de() {
+                            format!("Nur gehörte Einträge in „{}“ sind betroffen.", feed.title)
+                        } else {
+                            format!("Only listened items in \"{}\" are affected.", feed.title)
+                        }),
                         cx,
                     ))
                     .when(feed.kind.is_collection(), |row| {
@@ -566,8 +697,11 @@ impl Ferry {
                                 .ghost()
                                 .small()
                                 .icon(Icon::new(IconName::Music))
-                                .label("Save as playlist")
-                                .tooltip("Create a Kompakt playlist from these tracks")
+                                .label(i18n::t("Save as playlist", "Als Playlist speichern"))
+                                .tooltip(i18n::t(
+                                    "Create a Kompakt playlist from these tracks",
+                                    "Eine Kompakt-Playlist aus diesen Titeln erstellen",
+                                ))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(pid) = this.engine.create_playlist_from_feed(id) {
                                         this.select(Selection::Playlist(pid), cx);
@@ -586,7 +720,7 @@ impl Ferry {
                                     button.icon(Icon::new(IconName::RefreshCw))
                                 }
                             })
-                            .label("Refresh")
+                            .label(i18n::t("Refresh", "Aktualisieren"))
                             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                     )
                     .when_some(feed.site_url.clone(), |row, site| {
@@ -595,7 +729,7 @@ impl Ferry {
                                 .ghost()
                                 .small()
                                 .icon(Icon::new(IconName::ExternalLink))
-                                .label("Website")
+                                .label(i18n::t("Website", "Website"))
                                 .on_click(move |_, _, cx| cx.open_url(&site)),
                         )
                     })
@@ -604,7 +738,7 @@ impl Ferry {
                         Button::new("unsubscribe")
                             .ghost()
                             .small()
-                            .label("Unsubscribe")
+                            .label(i18n::t("Unsubscribe", "Abo beenden"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.confirm_unsubscribe(id, window, cx)
                             })),
@@ -619,14 +753,25 @@ impl Ferry {
                     if self.phone_kind != MediaKindFilter::All
                         || self.phone_status != PlaybackFilter::Any =>
                 {
-                    "No items match this filter."
+                    i18n::t(
+                        "No items match this filter.",
+                        "Keine Einträge passen zu diesem Filter.",
+                    )
                 }
-                Selection::Phone => {
+                Selection::Phone => i18n::t(
                     "Pick an episode or a track and press its arrow. It is downloaded and \
-                     sent to the phone in one go."
-                }
-                Selection::Latest => "No episodes yet. Try refreshing.",
-                _ => "Nothing is listed here yet.",
+                         sent to the phone in one go.",
+                    "Wähle eine Folge oder einen Titel und drücke den Pfeil. Er wird \
+                         heruntergeladen und in einem Zug auf das Telefon gesendet.",
+                ),
+                Selection::Latest => i18n::t(
+                    "No episodes yet. Try refreshing.",
+                    "Noch keine Folgen. Versuche zu aktualisieren.",
+                ),
+                _ => i18n::t(
+                    "Nothing is listed here yet.",
+                    "Hier ist noch nichts aufgeführt.",
+                ),
             };
             return self
                 .empty_note(IconName::Inbox, text, cx)
@@ -670,10 +815,13 @@ impl Ferry {
         // Group the feed's songs by artist and album, preserving the server order.
         let mut artists: Vec<(String, Vec<(String, Vec<Episode>)>)> = Vec::new();
         for episode in &self.episodes {
-            let artist = clean_label(episode.artist.as_deref(), "Unknown artist");
+            let artist = clean_label(
+                episode.artist.as_deref(),
+                i18n::t("Unknown artist", "Unbekannter Künstler"),
+            );
             let album = clean_label(
                 (!episode.description.trim().is_empty()).then_some(episode.description.as_str()),
-                "Unknown album",
+                i18n::t("Unknown album", "Unbekanntes Album"),
             );
             let artist_index = match artists.iter().position(|(name, _)| name == &artist) {
                 Some(index) => index,
@@ -705,23 +853,35 @@ impl Ferry {
                 || name.to_lowercase().contains(&query)
                 || albums.iter().any(|(album, tracks)| {
                     album.to_lowercase().contains(&query)
-                        || tracks.iter().any(|t| t.title.to_lowercase().contains(&query))
+                        || tracks
+                            .iter()
+                            .any(|t| t.title.to_lowercase().contains(&query))
                 })
         };
         let album_matches = |name: &str, tracks: &[Episode]| -> bool {
             query.is_empty()
                 || name.to_lowercase().contains(&query)
-                || tracks.iter().any(|t| t.title.to_lowercase().contains(&query)
-                    || t.artist.as_deref().is_some_and(|a| a.to_lowercase().contains(&query)))
+                || tracks.iter().any(|t| {
+                    t.title.to_lowercase().contains(&query)
+                        || t.artist
+                            .as_deref()
+                            .is_some_and(|a| a.to_lowercase().contains(&query))
+                })
         };
 
         // Letter chips only for letters that actually have artists.
         let mut letters: Vec<char> = artists
             .iter()
-            .filter_map(|(name, _)| name.chars().next().map(|c| {
-                let upper = c.to_ascii_uppercase();
-                if upper.is_ascii_uppercase() { upper } else { '#' }
-            }))
+            .filter_map(|(name, _)| {
+                name.chars().next().map(|c| {
+                    let upper = c.to_ascii_uppercase();
+                    if upper.is_ascii_uppercase() {
+                        upper
+                    } else {
+                        '#'
+                    }
+                })
+            })
             .collect();
         letters.sort_unstable();
         letters.dedup();
@@ -737,17 +897,25 @@ impl Ferry {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(div().flex_1().max_w(px(420.)).child(Input::new(&self.navidrome_search).cleanable(true)))
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(format!(
-                                "{} artists  ·  {} tracks",
-                                artists.len(),
-                                self.episodes.len()
-                            )),
-                    ),
+                            .flex_1()
+                            .max_w(px(420.))
+                            .child(Input::new(&self.navidrome_search).cleanable(true)),
+                    )
+                    .child(div().text_xs().text_color(muted).child(if i18n::is_de() {
+                        format!(
+                            "{} Künstler  ·  {} Titel",
+                            artists.len(),
+                            self.episodes.len()
+                        )
+                    } else {
+                        format!(
+                            "{} artists  ·  {} tracks",
+                            artists.len(),
+                            self.episodes.len()
+                        )
+                    })),
             );
 
         let mut chips = h_flex().gap_1().items_center().flex_wrap();
@@ -756,7 +924,7 @@ impl Ferry {
             Button::new("nav-letter-all")
                 .xsmall()
                 .rounded_full()
-                .label("All")
+                .label(i18n::t("All", "Alle"))
                 .map(|b| if all_active { b.primary() } else { b.ghost() })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.navidrome_letter = None;
@@ -784,10 +952,9 @@ impl Ferry {
 
         let mut body = v_flex().gap_0();
 
-        if let (Some(artist_name), Some(album_name)) = (
-            self.navidrome_artist.clone(),
-            self.navidrome_album.clone(),
-        ) {
+        if let (Some(artist_name), Some(album_name)) =
+            (self.navidrome_artist.clone(), self.navidrome_album.clone())
+        {
             // Album view: its tracks, with the usual download/send row actions.
             let album_tracks = artists
                 .iter()
@@ -824,7 +991,7 @@ impl Ferry {
                         Button::new("nav-back-artist")
                             .ghost()
                             .xsmall()
-                            .label("‹ Back")
+                            .label(i18n::t("‹ Back", "‹ Zurück"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.navidrome_album = None;
                                 cx.notify();
@@ -834,16 +1001,17 @@ impl Ferry {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(album_name.clone()))
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .child(format!(
-                                        "{artist_name}  ·  {} tracks",
-                                        album_tracks.len()
-                                    )),
-                            ),
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(album_name.clone()),
+                            )
+                            .child(div().text_xs().text_color(muted).child(if i18n::is_de() {
+                                format!("{artist_name}  ·  {} Titel", album_tracks.len())
+                            } else {
+                                format!("{artist_name}  ·  {} tracks", album_tracks.len())
+                            })),
                     )
                     .when(album_takeable > 0, |row| {
                         let ids = album_to_take.clone();
@@ -852,11 +1020,22 @@ impl Ferry {
                             Button::new("nav-album-download")
                                 .small()
                                 .icon(Icon::new(IconName::ArrowDownToLine))
-                                .label(format!("Put album on {phone}"))
-                                .tooltip(format!(
-                                    "Download all {} tracks of this album to the {phone}",
-                                    ids.len()
-                                ))
+                                .label(if i18n::is_de() {
+                                    format!("Album auf {phone} übertragen")
+                                } else {
+                                    format!("Put album on {phone}")
+                                })
+                                .tooltip(if i18n::is_de() {
+                                    format!(
+                                        "Alle {} Titel dieses Albums auf {phone} übertragen",
+                                        ids.len()
+                                    )
+                                } else {
+                                    format!(
+                                        "Download all {} tracks of this album to the {phone}",
+                                        ids.len()
+                                    )
+                                })
                                 .on_click(cx.listener(move |this, _, _, _| {
                                     for id in &ids {
                                         this.engine.download(*id);
@@ -866,11 +1045,20 @@ impl Ferry {
                     }),
             );
             if album_tracks.is_empty() {
-                body = body.child(self.empty_note(IconName::Inbox, "No tracks match this search.", cx));
+                body = body.child(self.empty_note(
+                    IconName::Inbox,
+                    i18n::t(
+                        "No tracks match this search.",
+                        "Keine Titel passen zu dieser Suche.",
+                    ),
+                    cx,
+                ));
             } else {
-                body = body.children(album_tracks.iter().map(|episode| {
-                    self.render_episode_row(0, episode, cx)
-                }));
+                body = body.children(
+                    album_tracks
+                        .iter()
+                        .map(|episode| self.render_episode_row(0, episode, cx)),
+                );
             }
         } else if let Some(artist_name) = self.navidrome_artist.clone() {
             // Artist view: its albums.
@@ -897,7 +1085,7 @@ impl Ferry {
                         Button::new("nav-back-all")
                             .ghost()
                             .xsmall()
-                            .label("‹ All artists")
+                            .label(i18n::t("‹ All artists", "‹ Alle Künstler"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.navidrome_artist = None;
                                 this.navidrome_album = None;
@@ -907,17 +1095,29 @@ impl Ferry {
                     .child(
                         v_flex()
                             .min_w_0()
-                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(artist_name.clone()))
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(artist_name.clone()),
+                            )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child(format!("{} albums", albums.len())),
+                                    .child(albums_label(albums.len())),
                             ),
                     ),
             );
             if albums.is_empty() {
-                body = body.child(self.empty_note(IconName::Inbox, "No albums match this search.", cx));
+                body = body.child(self.empty_note(
+                    IconName::Inbox,
+                    i18n::t(
+                        "No albums match this search.",
+                        "Keine Alben passen zu dieser Suche.",
+                    ),
+                    cx,
+                ));
             }
             for (album_idx, (album_name, tracks)) in albums.into_iter().enumerate() {
                 let count = tracks.len();
@@ -971,7 +1171,7 @@ impl Ferry {
                                     div()
                                         .text_xs()
                                         .text_color(muted)
-                                        .child(format!("{count} tracks")),
+                                        .child(tracks_label(count)),
                                 ),
                         )
                         .when(take_count > 0, |row| {
@@ -980,9 +1180,15 @@ impl Ferry {
                                     .ghost()
                                     .xsmall()
                                     .icon(Icon::new(IconName::ArrowDownToLine))
-                                    .tooltip(format!(
-                                        "Download all {take_count} waiting tracks of this album to the {phone_label}"
-                                    ))
+                                    .tooltip(if i18n::is_de() {
+                                        format!(
+                                            "Alle {take_count} wartenden Titel dieses Albums auf {phone_label} übertragen"
+                                        )
+                                    } else {
+                                        format!(
+                                            "Download all {take_count} waiting tracks of this album to the {phone_label}"
+                                        )
+                                    })
                                     .on_click(cx.listener(move |this, _, _, _| {
                                         for id in &take_ids {
                                             this.engine.download(*id);
@@ -1006,16 +1212,21 @@ impl Ferry {
                     albums
                         .iter()
                         .filter(|(album, tracks)| album_matches(album, tracks))
-                        .map(move |(album, tracks)| {
-                            (artist.clone(), album.clone(), tracks.clone())
-                        })
+                        .map(move |(album, tracks)| (artist.clone(), album.clone(), tracks.clone()))
                 })
                 .collect();
             if matching_artists.is_empty() && matching_albums.is_empty() {
-                body = body.child(self.empty_note(IconName::Inbox, "Nothing matches this search.", cx));
+                body = body.child(self.empty_note(
+                    IconName::Inbox,
+                    i18n::t(
+                        "Nothing matches this search.",
+                        "Nichts passt zu dieser Suche.",
+                    ),
+                    cx,
+                ));
             } else {
                 if !matching_artists.is_empty() {
-                    body = body.child(section_label("Artists", cx));
+                    body = body.child(section_label(i18n::t("Artists", "Künstler"), cx));
                     for (artist_idx, (artist, albums)) in matching_artists.into_iter().enumerate() {
                         let name = artist.clone();
                         let album_count = albums.len();
@@ -1036,11 +1247,7 @@ impl Ferry {
                                     this.navidrome_album = None;
                                     cx.notify();
                                 }))
-                                .child(
-                                    Icon::new(IconName::AudioLines)
-                                        .size_4()
-                                        .text_color(muted),
-                                )
+                                .child(Icon::new(IconName::AudioLines).size_4().text_color(muted))
                                 .child(
                                     div()
                                         .flex_1()
@@ -1050,18 +1257,19 @@ impl Ferry {
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(artist.clone()),
                                 )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(muted)
-                                        .child(format!("{album_count} albums  ·  {track_count} tracks")),
-                                ),
+                                .child(div().text_xs().text_color(muted).child(format!(
+                                    "{}  ·  {}",
+                                    albums_label(album_count),
+                                    tracks_label(track_count)
+                                ))),
                         );
                     }
                 }
                 if !matching_albums.is_empty() {
-                    body = body.child(section_label("Albums", cx));
-                    for (album_idx, (artist, album, tracks)) in matching_albums.into_iter().enumerate() {
+                    body = body.child(section_label(i18n::t("Albums", "Alben"), cx));
+                    for (album_idx, (artist, album, tracks)) in
+                        matching_albums.into_iter().enumerate()
+                    {
                         let a_name = artist.clone();
                         let al_name = album.clone();
                         let count = tracks.len();
@@ -1113,7 +1321,7 @@ impl Ferry {
                                             div()
                                                 .text_xs()
                                                 .text_color(muted)
-                                                .child(format!("{count} tracks")),
+                                                .child(tracks_label(count)),
                                         ),
                                 )
                                 .when(take_count > 0, |row| {
@@ -1122,9 +1330,15 @@ impl Ferry {
                                             .ghost()
                                             .xsmall()
                                             .icon(Icon::new(IconName::ArrowDownToLine))
-                                            .tooltip(format!(
-                                                "Download all {take_count} waiting tracks of this album to the {phone_label}"
-                                            ))
+                                            .tooltip(if i18n::is_de() {
+                                                format!(
+                                                    "Alle {take_count} wartenden Titel dieses Albums auf {phone_label} übertragen"
+                                                )
+                                            } else {
+                                                format!(
+                                                    "Download all {take_count} waiting tracks of this album to the {phone_label}"
+                                                )
+                                            })
                                             .on_click(cx.listener(move |this, _, _, _| {
                                                 for id in &take_ids {
                                                     this.engine.download(*id);
@@ -1147,7 +1361,11 @@ impl Ferry {
                     .next()
                     .map(|c| {
                         let upper = c.to_ascii_uppercase();
-                        if upper.is_ascii_uppercase() { upper } else { '#' }
+                        if upper.is_ascii_uppercase() {
+                            upper
+                        } else {
+                            '#'
+                        }
                     })
                     .unwrap_or('#');
                 if self.navidrome_letter.is_some_and(|chosen| chosen != letter) {
@@ -1180,11 +1398,7 @@ impl Ferry {
                             this.navidrome_album = None;
                             cx.notify();
                         }))
-                        .child(
-                            Icon::new(IconName::AudioLines)
-                                .size_4()
-                                .text_color(muted),
-                        )
+                        .child(Icon::new(IconName::AudioLines).size_4().text_color(muted))
                         .child(
                             div()
                                 .flex_1()
@@ -1194,16 +1408,22 @@ impl Ferry {
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(artist.clone()),
                         )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(format!("{album_count} albums  ·  {track_count} tracks")),
-                        ),
+                        .child(div().text_xs().text_color(muted).child(format!(
+                            "{}  ·  {}",
+                            albums_label(album_count),
+                            tracks_label(track_count)
+                        ))),
                 );
             }
             if !any {
-                body = body.child(self.empty_note(IconName::Inbox, "No artists match this view.", cx));
+                body = body.child(self.empty_note(
+                    IconName::Inbox,
+                    i18n::t(
+                        "No artists match this view.",
+                        "Keine Künstler passen zu dieser Ansicht.",
+                    ),
+                    cx,
+                ));
             } else {
                 body = body.child(list);
             }
@@ -1296,7 +1516,7 @@ impl Ferry {
                         div()
                             .text_3xl()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Audio for your Kompakt"),
+                            .child(i18n::t("Audio for your Kompakt", "Audio für deinen Kompakt")),
                     )
                     .child(
                         div()
@@ -1305,9 +1525,15 @@ impl Ferry {
                             .text_sm()
                             .text_color(theme.muted_foreground)
                             .child(
-                                "Paste a podcast, a YouTube channel or playlist, a Spotify \
-                                 playlist or album, or a single video or song. Ferry downloads \
-                                 the audio and puts it on your phone.",
+                                i18n::t(
+                                    "Paste a podcast, a YouTube channel or playlist, a Spotify \
+                                     playlist or album, or a single video or song. Ferry downloads \
+                                     the audio and puts it on your phone.",
+                                    "Füge einen Podcast, einen YouTube-Kanal oder eine Playlist, \
+                                     eine Spotify-Playlist oder ein Album oder ein einzelnes \
+                                     Video oder einen Titel ein. Ferry lädt das Audio herunter \
+                                     und legt es auf dein Telefon.",
+                                ),
                             ),
                     ),
             )
@@ -1316,14 +1542,17 @@ impl Ferry {
                     .primary()
                     .rounded_full()
                     .icon(Icon::new(IconName::Plus))
-                    .label("Add your first link")
+                    .label(i18n::t("Add your first link", "Ersten Link hinzufügen"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_add(window, cx))),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Tip: copy a link first and Ferry will offer it when you press Add."),
+                    .child(i18n::t(
+                    "Tip: copy a link first and Ferry will offer it when you press Add.",
+                    "Tipp: Kopiere zuerst einen Link, dann schlägt Ferry ihn beim Drücken von Hinzufügen vor.",
+                )),
             )
     }
 }
@@ -1352,4 +1581,22 @@ fn section_label(title: &str, cx: &mut Context<Ferry>) -> AnyElement {
         .border_color(theme.border)
         .child(crate::theme::mono_eyebrow(title, cx))
         .into_any_element()
+}
+
+fn albums_label(n: usize) -> String {
+    if i18n::is_de() {
+        if n == 1 {
+            "1 Album".to_string()
+        } else {
+            format!("{n} Alben")
+        }
+    } else if n == 1 {
+        "1 album".to_string()
+    } else {
+        format!("{n} albums")
+    }
+}
+
+fn tracks_label(n: usize) -> String {
+    format::count(n, "track", "tracks", "Titel", "Titel")
 }

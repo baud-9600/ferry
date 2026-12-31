@@ -12,6 +12,8 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
+use crate::i18n;
+
 /// Ask before doing something that removes data.
 pub fn confirm(
     window: &mut Window,
@@ -48,7 +50,7 @@ pub fn confirm(
                         .gap_2()
                         .child(
                             Button::new("confirm-cancel")
-                                .label("Cancel")
+                                .label(i18n::t("Cancel", "Abbrechen"))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(Button::new("confirm-ok").danger().label(action).on_click(
@@ -108,7 +110,7 @@ pub fn prompt_text(
                         .gap_2()
                         .child(
                             Button::new("prompt-cancel")
-                                .label("Cancel")
+                                .label(i18n::t("Cancel", "Abbrechen"))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(Button::new("prompt-ok").primary().label(action).on_click(
@@ -134,7 +136,10 @@ pub fn pick_playlists(
     episode_title: String,
 ) {
     let title: SharedString = episode_title.into();
-    let new_input = cx.new(|cx| InputState::new(window, cx).placeholder("New playlist name"));
+    let new_input = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(i18n::t("New playlist name", "Name der neuen Playlist"))
+    });
     window.open_dialog(cx, move |dialog, _, cx| {
         let playlists = engine.playlists();
         let member_of: HashSet<PlaylistId> = engine
@@ -194,7 +199,7 @@ pub fn pick_playlists(
         let eng_create = engine.clone();
         let input_create = new_input.clone();
         dialog
-            .title("Add to playlist")
+            .title(i18n::t("Add to playlist", "Zur Playlist hinzufügen"))
             .w(px(420.))
             .on_ok(|_, _, _| false)
             .child(
@@ -222,7 +227,7 @@ pub fn pick_playlists(
                             .child(
                                 Button::new("pick-pl-create")
                                     .small()
-                                    .label("Create & add")
+                                    .label(i18n::t("Create & add", "Erstellen & hinzufügen"))
                                     .on_click(move |_, window, cx| {
                                         let name = input_create.read(cx).value().trim().to_string();
                                         if !name.is_empty()
@@ -240,7 +245,7 @@ pub fn pick_playlists(
                         h_flex().justify_end().child(
                             Button::new("pick-pl-done")
                                 .primary()
-                                .label("Done")
+                                .label(i18n::t("Done", "Fertig"))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         ),
                     ),
@@ -268,9 +273,27 @@ pub fn navidrome_server(window: &mut Window, cx: &mut App, engine: Engine) {
             }
         })
     };
-    let server = make_input(cx, window, "https://music.example.org", &settings.navidrome_url, false);
-    let user = make_input(cx, window, "Username", &settings.navidrome_user, false);
-    let password = make_input(cx, window, "Password", &settings.navidrome_password, true);
+    let server = make_input(
+        cx,
+        window,
+        "https://music.example.org",
+        &settings.navidrome_url,
+        false,
+    );
+    let user = make_input(
+        cx,
+        window,
+        i18n::t("Username", "Benutzername"),
+        &settings.navidrome_user,
+        false,
+    );
+    let password = make_input(
+        cx,
+        window,
+        i18n::t("Password", "Passwort"),
+        &settings.navidrome_password,
+        true,
+    );
     let first_frame = Rc::new(Cell::new(true));
     window.open_dialog(cx, move |dialog, window, cx| {
         if first_frame.replace(false) {
@@ -294,7 +317,7 @@ pub fn navidrome_server(window: &mut Window, cx: &mut App, engine: Engine) {
         let engine_for_btn = engine.clone();
         let theme = cx.theme();
         dialog
-            .title("Navidrome server")
+            .title(i18n::t("Navidrome server", "Navidrome-Server"))
             .w(px(460.))
             .on_ok(move |_, window, cx| {
                 save_for_ok(&engine_for_ok, window, cx);
@@ -307,28 +330,47 @@ pub fn navidrome_server(window: &mut Window, cx: &mut App, engine: Engine) {
                         div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child(
+                            .child(i18n::t(
                                 "Connect to Navidrome or another Subsonic server. Songs, \
-                                 albums and playlists from it join the results in Add, and \
-                                 download straight from the server.",
-                            ),
+                                     albums and playlists from it join the results in Add, and \
+                                     download straight from the server.",
+                                "Mit Navidrome oder einem anderen Subsonic-Server verbinden. \
+                                     Titel, Alben und Playlists davon erscheinen in den \
+                                     Ergebnissen von Hinzufügen und werden direkt vom Server \
+                                     geladen.",
+                            )),
                     )
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(div().text_xs().text_color(theme.muted_foreground).child("Server address"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(i18n::t("Server address", "Serveradresse")),
+                            )
                             .child(Input::new(&server).cleanable(true)),
                     )
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(div().text_xs().text_color(theme.muted_foreground).child("Username"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(i18n::t("Username", "Benutzername")),
+                            )
                             .child(Input::new(&user).cleanable(true)),
                     )
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(div().text_xs().text_color(theme.muted_foreground).child("Password"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(i18n::t("Password", "Passwort")),
+                            )
                             .child(Input::new(&password).mask_toggle()),
                     )
                     .child(
@@ -337,13 +379,13 @@ pub fn navidrome_server(window: &mut Window, cx: &mut App, engine: Engine) {
                             .gap_2()
                             .child(
                                 Button::new("navidrome-cancel")
-                                    .label("Cancel")
+                                    .label(i18n::t("Cancel", "Abbrechen"))
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             )
                             .child(
                                 Button::new("navidrome-save")
                                     .primary()
-                                    .label("Save")
+                                    .label(i18n::t("Save", "Speichern"))
                                     .on_click(move |_, window, cx| {
                                         save_for_btn(&engine_for_btn, window, cx);
                                     }),
