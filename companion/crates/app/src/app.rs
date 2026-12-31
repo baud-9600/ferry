@@ -29,15 +29,42 @@ actions!(
     ]
 );
 
+// Static KeyBinding::new parses without an OS, so `secondary-` panics; spell
+// out the platform's primary modifier instead.
+#[cfg(target_os = "macos")]
+const KEY_ADD: &str = "cmd-n";
+#[cfg(not(target_os = "macos"))]
+const KEY_ADD: &str = "ctrl-n";
+#[cfg(target_os = "macos")]
+const KEY_REFRESH: &str = "cmd-r";
+#[cfg(not(target_os = "macos"))]
+const KEY_REFRESH: &str = "ctrl-r";
+#[cfg(target_os = "macos")]
+const KEY_LATEST: &str = "cmd-1";
+#[cfg(not(target_os = "macos"))]
+const KEY_LATEST: &str = "ctrl-1";
+#[cfg(target_os = "macos")]
+const KEY_PHONE: &str = "cmd-2";
+#[cfg(not(target_os = "macos"))]
+const KEY_PHONE: &str = "ctrl-2";
+#[cfg(target_os = "macos")]
+const KEY_SETTINGS: &str = "cmd-,";
+#[cfg(not(target_os = "macos"))]
+const KEY_SETTINGS: &str = "ctrl-,";
+#[cfg(target_os = "macos")]
+const KEY_SEND: &str = "cmd-enter";
+#[cfg(not(target_os = "macos"))]
+const KEY_SEND: &str = "ctrl-enter";
+
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("secondary-n", AddLink, Some("Ferry")),
-        KeyBinding::new("secondary-r", RefreshAll, Some("Ferry")),
+        KeyBinding::new(KEY_ADD, AddLink, Some("Ferry")),
+        KeyBinding::new(KEY_REFRESH, RefreshAll, Some("Ferry")),
         KeyBinding::new("f5", RefreshAll, Some("Ferry")),
-        KeyBinding::new("secondary-1", ShowLatest, Some("Ferry")),
-        KeyBinding::new("secondary-2", ShowPhone, Some("Ferry")),
-        KeyBinding::new("secondary-,", ShowSettings, Some("Ferry")),
-        KeyBinding::new("secondary-enter", SendToPhone, Some("Ferry")),
+        KeyBinding::new(KEY_LATEST, ShowLatest, Some("Ferry")),
+        KeyBinding::new(KEY_PHONE, ShowPhone, Some("Ferry")),
+        KeyBinding::new(KEY_SETTINGS, ShowSettings, Some("Ferry")),
+        KeyBinding::new(KEY_SEND, SendToPhone, Some("Ferry")),
     ]);
 }
 
