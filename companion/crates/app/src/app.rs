@@ -9,6 +9,7 @@ use ferry_core::{
     DeviceStatus, Engine, Episode, EpisodeId, EpisodeState, Event, Feed, FeedId, NoticeKind, Phase,
     Playlist, PlaylistId, Settings, ToolsActivity, ToolsStatus, TransferState,
 };
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{ActiveTheme as _, VirtualListScrollHandle, WindowExt as _};
 use gpui_kit::*;
@@ -152,6 +153,12 @@ pub struct Ferry {
     pub(crate) settings: Settings,
     /// Downloaded episodes that are not on the phone yet.
     pub(crate) waiting_for_phone: usize,
+    /// Navidrome browser state: search text, chosen letter, artist and album.
+    pub(crate) navidrome_search: Entity<InputState>,
+    pub(crate) navidrome_query: String,
+    pub(crate) navidrome_letter: Option<char>,
+    pub(crate) navidrome_artist: Option<String>,
+    pub(crate) navidrome_album: Option<String>,
     add: Entity<AddDialog>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -166,11 +173,25 @@ impl Ferry {
         cx: &mut Context<Self>,
     ) -> Self {
         let add = cx.new(|cx| AddDialog::new(engine.clone(), window, cx));
+        let navidrome_search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Search artists, albums or tracks")
+        });
+        let nav_search_sub = cx.subscribe_in(
+            &navidrome_search,
+            window,
+            |this: &mut Self, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.navidrome_query = this.navidrome_search.read(cx).value().trim().to_string();
+                    cx.notify();
+                }
+            },
+        );
         let subscriptions = vec![
             // A one-off download was queued: show where it went.
             cx.subscribe(&add, |this: &mut Self, _, _: &DownloadQueued, cx| {
                 this.select(Selection::Phone, cx);
             }),
+            nav_search_sub,
             cx.observe_window_appearance(window, |this, window, cx| {
                 theme::apply(cx, this.settings.theme, Some(window));
             }),
@@ -208,6 +229,11 @@ impl Ferry {
             list_scroll: VirtualListScrollHandle::new(),
             progress: HashMap::new(),
             refreshing: 0,
+            navidrome_search,
+            navidrome_query: String::new(),
+            navidrome_letter: None,
+            navidrome_artist: None,
+            navidrome_album: None,
             add,
             focus,
             _subscriptions: subscriptions,
@@ -388,6 +414,9 @@ impl Ferry {
             self.engine.mark_seen(id);
         }
         self.selection = selection;
+        self.navidrome_letter = None;
+        self.navidrome_artist = None;
+        self.navidrome_album = None;
         self.list_scroll = VirtualListScrollHandle::new();
         self.reload_episodes();
         cx.notify();
