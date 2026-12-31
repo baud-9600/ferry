@@ -51,11 +51,16 @@ data class Track(
         get() = album.ifBlank { folder }
 
     /** Concise secondary line: show name for podcasts, book/author for audiobooks, artist for music. */
+    val displayArtist: String
+        get() = if (artist.equals("Unknown artist", ignoreCase = true)) {
+            Strings.get(R.string.unknown_artist, "Unknown artist")
+        } else artist
+
     val subtitleLabel: String
         get() = when {
             isPodcast -> showName
-            isAudiobook -> bookTitle.takeIf { it != title } ?: artist
-            else -> artist
+            isAudiobook -> bookTitle.takeIf { it != title } ?: displayArtist
+            else -> displayArtist
         }
 
     val inProgress: Boolean
@@ -78,14 +83,14 @@ data class PlaylistModel(
     val trackPaths: List<String>,
 )
 
-enum class SortOrder(val label: String) {
-    NEWEST("Upload date"),
-    RECENTLY_ADDED("Recently added"),
-    UNLISTENED_FIRST("Unlistened first"),
-    TITLE_ASC("Title A–Z"),
-    TITLE_DESC("Title Z–A"),
-    ARTIST_ASC("Artist A–Z"),
-    DURATION_DESC("Duration");
+enum class SortOrder(val label: Int) {
+    NEWEST(R.string.sort_newest),
+    RECENTLY_ADDED(R.string.sort_recently_added),
+    UNLISTENED_FIRST(R.string.sort_unlistened_first),
+    TITLE_ASC(R.string.sort_title_asc),
+    TITLE_DESC(R.string.sort_title_desc),
+    ARTIST_ASC(R.string.sort_artist_asc),
+    DURATION_DESC(R.string.sort_duration_desc);
 
     companion object {
         fun fromName(name: String?): SortOrder =
@@ -93,11 +98,11 @@ enum class SortOrder(val label: String) {
     }
 }
 
-enum class CategoryFilter(val label: String) {
-    ALL("All"),
-    MUSIC("Music"),
-    PODCASTS("Podcasts"),
-    AUDIOBOOKS("Audiobooks");
+enum class CategoryFilter(val label: Int) {
+    ALL(R.string.category_all),
+    MUSIC(R.string.category_music),
+    PODCASTS(R.string.category_podcasts),
+    AUDIOBOOKS(R.string.category_audiobooks);
 
     companion object {
         fun fromName(name: String?): CategoryFilter =
@@ -105,10 +110,10 @@ enum class CategoryFilter(val label: String) {
     }
 }
 
-enum class StatusFilter(val label: String) {
-    ALL("All"),
-    UNLISTENED("Unlistened"),
-    IN_PROGRESS("In progress");
+enum class StatusFilter(val label: Int) {
+    ALL(R.string.status_all),
+    UNLISTENED(R.string.status_unlistened),
+    IN_PROGRESS(R.string.status_in_progress);
 
     companion object {
         fun fromName(name: String?): StatusFilter =
@@ -573,7 +578,9 @@ object LibraryLogic {
             .map { (show, list) ->
                 val ordered = sortTracks(list, SortOrder.NEWEST)
                 val unlistened = ordered.count { !it.isListened }
-                val sub = if (unlistened > 0) "$unlistened new · ${ordered.size}" else "${ordered.size}"
+                val sub = if (unlistened > 0) {
+                    Strings.get(R.string.show_subtitle_new, "$unlistened new · ${ordered.size}", unlistened, ordered.size)
+                } else "${ordered.size}"
                 BrowseGroup(show, sub, ordered, unlistened)
             }
             .sortedWith(
@@ -624,9 +631,9 @@ object LibraryLogic {
                 val countPart = if (ordered.size == 1) {
                     formatDuration(ordered[0].durationMs)
                 } else if (unlistened in 1 until ordered.size) {
-                    "$unlistened left · ${ordered.size}"
+                    Strings.get(R.string.book_subtitle_left, "$unlistened left · ${ordered.size}", unlistened, ordered.size)
                 } else {
-                    "${ordered.size} parts"
+                    Strings.get(R.string.book_subtitle_parts, "${ordered.size} parts", ordered.size)
                 }
                 val sub = if (author != null) "$author · $countPart" else countPart
                 BrowseGroup(book, sub, ordered, unlistened)
@@ -650,7 +657,7 @@ object LibraryLogic {
             .map { (album, list) ->
                 val ordered = sortTracks(list, SortOrder.RECENTLY_ADDED)
                 val artists = ordered.map { it.artist }.distinct()
-                val by = if (artists.size == 1) artists.first() else "Various"
+                val by = if (artists.size == 1) artists.first() else Strings.get(R.string.various, "Various")
                 BrowseGroup(album, "$by · ${ordered.size}", ordered, ordered.count { !it.isListened })
             }
             .sortedBy { it.title.lowercase() }
@@ -717,9 +724,13 @@ object LibraryLogic {
         val mins = (totalSecs % 3600L) / 60L
         val secs = totalSecs % 60L
         return when {
-            hours > 0L -> if (mins > 0L) "$hours hr $mins min left" else "$hours hr left"
-            mins > 0L -> if (secs > 0L) "$mins min $secs sec left" else "$mins min left"
-            else -> "$secs sec left"
+            hours > 0L -> if (mins > 0L) {
+                Strings.get(R.string.time_left_hr_min, "$hours hr $mins min left", hours, mins)
+            } else Strings.get(R.string.time_left_hr, "$hours hr left", hours)
+            mins > 0L -> if (secs > 0L) {
+                Strings.get(R.string.time_left_min_sec, "$mins min $secs sec left", mins, secs)
+            } else Strings.get(R.string.time_left_min, "$mins min left", mins)
+            else -> Strings.get(R.string.time_left_sec, "$secs sec left", secs)
         }
     }
 
@@ -730,9 +741,11 @@ object LibraryLogic {
         val mins = (totalSecs % 3600L) / 60L
         val secs = totalSecs % 60L
         return when {
-            hours > 0L -> if (mins > 0L) "$hours hr $mins min" else "$hours hr"
-            mins > 0L -> "$mins min"
-            else -> "$secs sec"
+            hours > 0L -> if (mins > 0L) {
+                Strings.get(R.string.length_hr_min, "$hours hr $mins min", hours, mins)
+            } else Strings.get(R.string.length_hr, "$hours hr", hours)
+            mins > 0L -> Strings.get(R.string.length_min, "$mins min", mins)
+            else -> Strings.get(R.string.length_sec, "$secs sec", secs)
         }
     }
 
@@ -748,10 +761,12 @@ object LibraryLogic {
         val nowCal = Calendar.getInstance(utc).apply { timeInMillis = nowMs }
         val pattern = when {
             yearOnly -> "yyyy"
-            cal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) -> "MMM d"
-            else -> "MMM d, yyyy"
+            cal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) ->
+                Strings.get(R.string.date_format_current_year, "MMM d")
+            else -> Strings.get(R.string.date_format_full, "MMM d, yyyy")
         }
-        return SimpleDateFormat(pattern, Locale.US).apply { timeZone = utc }.format(date)
+        val locale = if (Strings.ready) Locale.getDefault() else Locale.US
+        return SimpleDateFormat(pattern, locale).apply { timeZone = utc }.format(date)
     }
 }
 

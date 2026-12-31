@@ -192,6 +192,7 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Strings.init(applicationContext)
         stateStore = TrackStateStore(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createChannel()
@@ -760,7 +761,7 @@ class PlaybackService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Music playback",
+            Strings.get(R.string.notif_channel_playback, "Music playback"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             setShowBadge(false)
@@ -782,7 +783,7 @@ class PlaybackService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_music)
             .setContentTitle(track?.title ?: "Ferry")
-            .setContentText(track?.artist ?: "Ready")
+            .setContentText(track?.displayArtist ?: Strings.get(R.string.notif_ready, "Ready"))
             .setContentIntent(openIntent)
             .setOngoing(st.isPlaying)
             .setSilent(true)
