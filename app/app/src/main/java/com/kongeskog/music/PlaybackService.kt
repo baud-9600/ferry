@@ -542,7 +542,14 @@ class PlaybackService : Service() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(track.path)
+                val source = if (track.isServer) {
+                    track.localPath?.takeIf { java.io.File(it).exists() }
+                        ?: ServerSession.signedUrl(applicationContext, track.streamUrl.orEmpty())
+                } else {
+                    track.path
+                }
+                if (source.isNullOrBlank()) error("no playable source for ${track.path}")
+                setDataSource(source)
                 prepare()
                 val dur = duration.toLong().coerceAtLeast(0L)
                 val startPos = if (savedPos in 1000L until (dur - 3000L).coerceAtLeast(1000L)) {

@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -126,6 +129,7 @@ private sealed interface Screen {
     data object NowPlaying : Screen
     data object Queue : Screen
     data object Search : Screen
+    data object ServerSettings : Screen
     data object MusicSort : Screen
     data object PodcastFilterSort : Screen
     data object BookFilterSort : Screen
@@ -153,6 +157,18 @@ fun MusicApp(
     podcastStatus: StatusFilter,
     bookSort: SortOrder,
     bookStatus: StatusFilter,
+    serverConfig: SubsonicConfig?,
+    serverSendsPassword: Boolean,
+    serverBusy: Boolean,
+    serverStatus: String?,
+    downloadProgress: Map<String, Float>,
+    downloadError: String?,
+    onConnectServer: (SubsonicConfig) -> Unit,
+    onSyncServer: () -> Unit,
+    onForgetServer: () -> Unit,
+    onDownloadTrack: (Track) -> Unit,
+    onRemoveDownload: (Track) -> Unit,
+    onClearDownloadError: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onMusicSortChange: (SortOrder) -> Unit,
@@ -297,6 +313,19 @@ fun MusicApp(
             )
             return
         }
+        Screen.ServerSettings -> {
+            ServerSettingsScreen(
+                config = serverConfig,
+                sendsPassword = serverSendsPassword,
+                busy = serverBusy,
+                status = serverStatus,
+                onBack = { pop() },
+                onConnect = onConnectServer,
+                onSync = onSyncServer,
+                onForget = onForgetServer,
+            )
+            return
+        }
         Screen.MusicSort -> {
             FilterSortScreen(
                 title = stringResource(R.string.sort_music),
@@ -374,10 +403,26 @@ fun MusicApp(
                         if (canWriteFiles) push(Screen.PickPlaylist(listOf(track.path), track.title))
                         else push(Screen.NeedWriteAccess)
                     },
+                    onDownload = if (track.isRemote) {
+                        {
+                            onClearDownloadError()
+                            onDownloadTrack(track)
+                        }
+                    } else null,
+                    onRemoveDownload = if (track.isServerDownloaded) {
+                        {
+                            onRemoveDownload(track)
+                            pop()
+                        }
+                    } else null,
+                    downloadProgress = downloadProgress[track.path],
+                    downloadError = downloadError,
                     onToggleListened = { onToggleListened(track) },
-                    onDelete = {
-                        if (canWriteFiles) push(Screen.ConfirmDeleteTrack(track.path))
-                        else push(Screen.NeedWriteAccess)
+                    onDelete = if (track.isServer) null else {
+                        {
+                            if (canWriteFiles) push(Screen.ConfirmDeleteTrack(track.path))
+                            else push(Screen.NeedWriteAccess)
+                        }
                     },
                 )
             }
@@ -610,6 +655,7 @@ fun MusicApp(
                         albumsState = albumsListState,
                         currentPath = playback.currentTrack?.path,
                         onSearch = { push(Screen.Search) },
+                        onOpenServerSettings = { push(Screen.ServerSettings) },
                         onSort = { push(Screen.MusicSort) },
                         onPlay = { list, idx ->
                             val alreadyPlaying = list.getOrNull(idx)?.path == playback.currentTrack?.path && playback.isPlaying
@@ -765,6 +811,7 @@ private fun MusicTabScreen(
     albumsState: LazyListState,
     currentPath: String?,
     onSearch: () -> Unit,
+    onOpenServerSettings: () -> Unit,
     onSort: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onOpenGroup: (GroupKind, String) -> Unit,
@@ -792,6 +839,7 @@ private fun MusicTabScreen(
                 IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
             } else {
                 IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, stringResource(R.string.search)) }
+                IconButton(onClick = onOpenServerSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.server_settings)) }
                 if (subTab == MusicSubTab.SONGS) {
                     IconButton(onClick = onSort) { Icon(Icons.Filled.Tune, stringResource(R.string.sort)) }
                     if (songs.isNotEmpty()) {
@@ -1641,7 +1689,9 @@ private fun EditLibraryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, stringResource(R.string.delete_file)) }
+        if (!track.isServer || track.isServerDownloaded) {
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, stringResource(R.string.delete_file)) }
+        }
     }
 }
 
@@ -1834,8 +1884,12 @@ private fun TrackActionsScreen(
     onAddToQueue: (() -> Unit)? = null,
     onRemoveFromQueue: (() -> Unit)? = null,
     onSaveToPlaylist: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+    onRemoveDownload: (() -> Unit)? = null,
+    downloadProgress: Float? = null,
+    downloadError: String? = null,
     onToggleListened: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize().background(Color.White)) {
         AppBar(stringResource(R.string.track), onBack = onBack)
@@ -1858,6 +1912,10 @@ private fun TrackActionsScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (downloadError != null) {
+                Spacer(Modifier.height(6.dp))
+                TextMMD(downloadError, style = MaterialTheme.typography.labelSmall)
+            }
         }
         DottedDivider(inset = 0.dp)
         Column(Modifier.weight(1f)) {
@@ -1876,6 +1934,19 @@ private fun TrackActionsScreen(
             }
             ActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.save_to_playlist), onClick = onSaveToPlaylist)
             DottedDivider()
+            if (onDownload != null) {
+                val label = if (downloadProgress != null) {
+                    stringResource(R.string.server_downloading, (downloadProgress * 100f).toInt())
+                } else {
+                    stringResource(R.string.server_download)
+                }
+                ActionRow(Icons.Filled.Download, label, onClick = { if (downloadProgress == null) onDownload() })
+                DottedDivider()
+            }
+            if (onRemoveDownload != null) {
+                ActionRow(Icons.Filled.DeleteSweep, stringResource(R.string.server_remove_download), onClick = onRemoveDownload)
+                DottedDivider()
+            }
             if (track.supportsResume) {
                 Row(
                     modifier = Modifier
@@ -1901,8 +1972,10 @@ private fun TrackActionsScreen(
                 }
                 DottedDivider()
             }
-            ActionRow(Icons.Filled.Delete, stringResource(R.string.delete), onClick = onDelete)
-            DottedDivider()
+            if (onDelete != null) {
+                ActionRow(Icons.Filled.Delete, stringResource(R.string.delete), onClick = onDelete)
+                DottedDivider()
+            }
         }
     }
 }
