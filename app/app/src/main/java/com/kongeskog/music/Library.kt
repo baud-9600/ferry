@@ -520,6 +520,12 @@ object QueueLogic {
 
 /** Pure helpers for filtering, sorting, metadata grouping, formatting, and `.m3u8` I/O. */
 object LibraryLogic {
+    /** Trim and collapse whitespace in a tag; MediaStore pads ID3 fields with spaces. */
+    fun cleanTag(text: String?): String =
+        text.orEmpty().trim().replace(Regex("\\s+"), " ")
+
+    private fun tagKey(text: String): String = cleanTag(text).lowercase()
+
     fun filterTracks(
         tracks: List<Track>,
         category: CategoryFilter,
@@ -645,9 +651,10 @@ object LibraryLogic {
 
     fun groupByArtists(tracks: List<Track>): List<BrowseGroup> =
         tracks.filter { it.isMusic }
-            .groupBy { it.artist }
+            .groupBy { tagKey(it.artist) }
             .entries
-            .map { (artist, list) ->
+            .map { (_, list) ->
+                val artist = cleanTag(list.first().artist).ifBlank { "Unknown artist" }
                 val ordered = sortTracks(list, SortOrder.TITLE_ASC)
                 BrowseGroup(artist, "${ordered.size}", ordered, ordered.count { !it.isListened })
             }
@@ -655,11 +662,12 @@ object LibraryLogic {
 
     fun groupByAlbums(tracks: List<Track>): List<BrowseGroup> =
         tracks.filter { it.isMusic }
-            .groupBy { it.albumOrFolder }
+            .groupBy { tagKey(it.albumOrFolder) }
             .entries
-            .map { (album, list) ->
+            .map { (_, list) ->
+                val album = cleanTag(list.first().albumOrFolder)
                 val ordered = sortTracks(list, SortOrder.RECENTLY_ADDED)
-                val artists = ordered.map { it.artist }.distinct()
+                val artists = ordered.map { cleanTag(it.artist) }.filter { it.isNotBlank() }.distinct()
                 val by = if (artists.size == 1) artists.first() else Strings.get(R.string.various, "Various")
                 BrowseGroup(album, "$by · ${ordered.size}", ordered, ordered.count { !it.isListened })
             }
@@ -821,12 +829,15 @@ class MediaLibrary(
                 val file = File(path)
                 if (path.isBlank() || !file.exists()) continue
                 val state = states[path]
-                val rawTitle = cursor.getString(titleIdx)?.takeIf { it.isNotBlank() }
+                val rawTitle = state?.titleOverride?.trim()?.takeIf { it.isNotBlank() }
+                    ?: LibraryLogic.cleanTag(cursor.getString(titleIdx)).takeIf { it.isNotBlank() }
                     ?: file.nameWithoutExtension
-                val rawArtist = cursor.getString(artistIdx)
-                    ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                val rawArtist = state?.artistOverride?.trim()?.takeIf { it.isNotBlank() }
+                    ?: LibraryLogic.cleanTag(cursor.getString(artistIdx))
+                        .takeIf { it.isNotBlank() && it != "<unknown>" }
                     ?: "Unknown artist"
-                val album = cursor.getString(albumIdx)?.takeIf { it != "<unknown>" }.orEmpty()
+                val album = LibraryLogic.cleanTag(cursor.getString(albumIdx))
+                    .takeIf { it != "<unknown>" }.orEmpty()
                 val duration = cursor.getLong(durIdx).coerceAtLeast(0L)
                 val dateAdded = cursor.getLong(dateIdx)
                 val isAudiobook = cursor.getInt(bookIdx) != 0 ||
@@ -861,8 +872,8 @@ class MediaLibrary(
                 tracks.add(
                     Track(
                         id = cursor.getLong(idIdx),
-                        title = state?.titleOverride ?: rawTitle,
-                        artist = state?.artistOverride ?: rawArtist,
+                        title = rawTitle,
+                        artist = rawArtist,
                         album = album,
                         durationMs = duration,
                         path = path,
