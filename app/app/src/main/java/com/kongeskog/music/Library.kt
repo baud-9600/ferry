@@ -27,21 +27,9 @@ data class Track(
     val publishedYearOnly: Boolean = false,
     val positionMs: Long = 0L,
     val isListened: Boolean = false,
-    val serverId: String? = null,
     val streamUrl: String? = null,
-    val localPath: String? = null,
+    val isRadio: Boolean = false,
 ) {
-    /** A song from the music server library; [path] is its synthetic `subsonic:<id>` key. */
-    val isServer: Boolean
-        get() = serverId != null
-
-    /** A server song that still needs the network; downloaded ones play from [localPath]. */
-    val isRemote: Boolean
-        get() = isServer && localPath == null
-
-    val isServerDownloaded: Boolean
-        get() = isServer && localPath != null
-
     val isMusic: Boolean
         get() = !isPodcast && !isAudiobook
 
@@ -71,19 +59,11 @@ data class Track(
         } else artist
 
     val subtitleLabel: String
-        get() {
-            val base = when {
-                isPodcast -> showName
-                isAudiobook -> bookTitle.takeIf { it != title } ?: displayArtist
-                else -> displayArtist
-            }
-            if (!isServer) return base
-            val marker = if (isRemote) {
-                Strings.get(R.string.server_remote_marker, "Server")
-            } else {
-                Strings.get(R.string.server_downloaded_marker, "On phone")
-            }
-            return if (base.isBlank()) marker else "$base · $marker"
+        get() = when {
+            isRadio -> Strings.get(R.string.radio_station, "Radio") + (if (displayArtist.isNotBlank()) " · $displayArtist" else "")
+            isPodcast -> showName
+            isAudiobook -> bookTitle.takeIf { it != title } ?: displayArtist
+            else -> displayArtist
         }
 
     val inProgress: Boolean
@@ -691,7 +671,7 @@ object LibraryLogic {
         for (raw in cleaned.lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#")) continue
-            val resolved = if (line.startsWith("/") || line.startsWith("subsonic:") || baseDir == null) {
+            val resolved = if (line.startsWith("/") || baseDir == null) {
                 line
             } else {
                 File(baseDir, line).canonicalPath
@@ -796,11 +776,9 @@ object LibraryLogic {
 class MediaLibrary(
     private val context: Context,
     private val stateStore: TrackStateStore,
-    private val serverStore: ServerStore,
 ) {
     fun loadTracks(): List<Track> {
         val states = stateStore.allStates()
-        val serverLocalPaths = serverStore.localPaths()
         val ferryMeta = AudioDateParser.loadFerryMetadata(
             File(Environment.getExternalStorageDirectory(), "Music/.ferry-metadata.json")
         )
@@ -842,7 +820,6 @@ class MediaLibrary(
                 val path = cursor.getString(dataIdx) ?: continue
                 val file = File(path)
                 if (path.isBlank() || !file.exists()) continue
-                if (path in serverLocalPaths) continue
                 val state = states[path]
                 val rawTitle = cursor.getString(titleIdx)?.takeIf { it.isNotBlank() }
                     ?: file.nameWithoutExtension
@@ -901,7 +878,6 @@ class MediaLibrary(
                 )
             }
         }
-        tracks += serverStore.allTracks()
         return tracks
     }
 

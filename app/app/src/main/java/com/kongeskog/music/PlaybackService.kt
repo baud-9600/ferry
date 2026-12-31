@@ -542,39 +542,68 @@ class PlaybackService : Service() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                val source = if (track.isServer) {
-                    track.localPath?.takeIf { java.io.File(it).exists() }
-                        ?: ServerSession.signedUrl(applicationContext, track.streamUrl.orEmpty())
-                } else {
-                    track.path
+                setDataSource(track.streamUrl ?: track.path)
+                setOnCompletionListener { onTrackCompleted() }
+            }
+            mediaPlayer = mp
+            if (track.streamUrl != null) {
+                // Radio and other network streams: prepare off the main thread.
+                mp.setOnPreparedListener { prepared ->
+                    if (mediaPlayer !== prepared) return@setOnPreparedListener
+                    try {
+                        prepared.start()
+                        applySpeed(PlaybackController.state.value.speed)
+                        registerNoisy()
+                        val dur = prepared.duration.toLong().coerceAtLeast(track.durationMs)
+                        PlaybackController.updateState {
+                            it.copy(isPlaying = true, positionMs = prepared.currentPosition.toLong(), durationMs = dur)
+                        }
+                        updateSessionMetadata(track, dur)
+                        updateSessionState()
+                        updateNotification()
+                    } catch (_: Exception) {
+                        releasePlayer()
+                        PlaybackController.updateState { it.copy(isPlaying = false) }
+                    }
                 }
-                if (source.isNullOrBlank()) error("no playable source for ${track.path}")
-                setDataSource(source)
-                prepare()
-                val dur = duration.toLong().coerceAtLeast(0L)
+                mp.setOnErrorListener { _, _, _ ->
+                    releasePlayer()
+                    PlaybackController.updateState { it.copy(isPlaying = false) }
+                    updateSessionState()
+                    updateNotification()
+                    true
+                }
+                PlaybackController.updateState {
+                    it.copy(isPlaying = true, positionMs = 0L, durationMs = track.durationMs)
+                }
+                updateSessionMetadata(track, track.durationMs)
+                updateSessionState()
+                updateNotification()
+                mp.prepareAsync()
+            } else {
+                mp.prepare()
+                val dur = mp.duration.toLong().coerceAtLeast(0L)
                 val startPos = if (savedPos in 1000L until (dur - 3000L).coerceAtLeast(1000L)) {
                     savedPos
                 } else {
                     0L
                 }
-                if (startPos > 0L) seekTo(startPos.toInt())
-                setOnCompletionListener { onTrackCompleted() }
-                start()
+                if (startPos > 0L) mp.seekTo(startPos.toInt())
+                mp.start()
+                applySpeed(PlaybackController.state.value.speed)
+                registerNoisy()
+                PlaybackController.updateState {
+                    it.copy(
+                        isPlaying = true,
+                        positionMs = mp.currentPosition.toLong(),
+                        durationMs = mp.duration.toLong().coerceAtLeast(track.durationMs),
+                    )
+                }
+                startPositionSaver()
+                updateSessionMetadata(track, mp.duration.toLong())
+                updateSessionState()
+                updateNotification()
             }
-            mediaPlayer = mp
-            applySpeed(PlaybackController.state.value.speed)
-            registerNoisy()
-            PlaybackController.updateState {
-                it.copy(
-                    isPlaying = true,
-                    positionMs = mp.currentPosition.toLong(),
-                    durationMs = mp.duration.toLong().coerceAtLeast(track.durationMs),
-                )
-            }
-            startPositionSaver()
-            updateSessionMetadata(track, mp.duration.toLong())
-            updateSessionState()
-            updateNotification()
         } catch (_: Exception) {
             releasePlayer()
             PlaybackController.updateState { it.copy(isPlaying = false) }

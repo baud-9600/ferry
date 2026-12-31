@@ -60,6 +60,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.3")
     implementation("androidx.media:media:1.7.0")
     testImplementation("junit:junit:4.13.2")
-    // Android's own org.json is a stub under unit tests; the real one parses the made-up servers.
     testImplementation("org.json:json:20260814")
 }

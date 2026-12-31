@@ -382,18 +382,4 @@ class LibraryTest {
             LibraryLogic.sortTracks(listOf(oldUploadDownloadedToday, newUploadDownloadedYesterday), SortOrder.RECENTLY_ADDED).map { it.title }
         )
     }
-
-    @Test
-    fun server_tracks_keep_their_scheme_in_playlists() {
-        val remote = track(9, "Remote Song", "Server Artist", album = "Server Album").copy(
-            path = "subsonic:42", serverId = "42", streamUrl = "https://music.example.org/rest/stream?id=42",
-        )
-        val rendered = LibraryLogic.renderM3u8(listOf(remote))
-        assertEquals(listOf("subsonic:42"), LibraryLogic.parseM3u8(rendered, File("/tmp/playlists")))
-        assertTrue(remote.isRemote)
-        assertFalse(remote.isServerDownloaded)
-        val kept = remote.copy(localPath = "/storage/emulated/0/Music/Ferry Server/a.mp3")
-        assertTrue(kept.isServerDownloaded)
-        assertFalse(kept.isRemote)
-    }
 }

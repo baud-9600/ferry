@@ -13,7 +13,7 @@ Works completely independently of Ferry, while seamlessly reading and writing st
 - **Player controls:** Prev/Next track, `-10s` / `+10s` rewind & fast-forward, Repeat cycling (`Off` → `All` → `One`), Shuffle, Playback speed (`1.0x`–`2.0x`), seek bar, and Up Next queue.
 - **Per-track resume** remembered across all tracks (even after listening to other songs/podcasts).
 - **Listened checkbox** (manual toggle + auto-marked on completion) and on-device track editing & deletion.
-- **Music server (Navidrome / Subsonic)**: open the gear icon on the Music tab to connect to Navidrome, Airsonic, Gonic or Nextcloud Music. The server library is synced into Songs, Artists, Albums and Playlists (marked with a dotted `Server` subtitle), remote tracks stream with salted-token login, and a track can be downloaded to `Music/Ferry Server/` for offline playback. Forgetting the server removes its rows and synced playlists but keeps downloaded files as local tracks.
+- **Internet radio**: search stations by name, town or country (radio.garden with Radio Browser as fallback), keep favorites in the app, add a station by its stream address, and play streams over the network. Ported from jimeikin.
 
 ## Build & Sideload
 
