@@ -117,6 +117,7 @@ impl Ferry {
             (PlaybackFilter::Listened, "Listened"),
             (PlaybackFilter::InProgress, "In progress"),
             (PlaybackFilter::Unlistened, "Unlistened"),
+            (PlaybackFilter::Failed, "Failed"),
         ];
 
         let mut bar = h_flex()

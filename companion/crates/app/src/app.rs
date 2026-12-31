@@ -112,6 +112,7 @@ pub enum PlaybackFilter {
     Listened,
     InProgress,
     Unlistened,
+    Failed,
 }
 
 impl PlaybackFilter {
@@ -123,6 +124,7 @@ impl PlaybackFilter {
             PlaybackFilter::Unlistened => {
                 episode.on_device() && !episode.listened && !episode.in_progress()
             }
+            PlaybackFilter::Failed => episode.state == EpisodeState::Failed,
         }
     }
 }
